@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+data/*.jsonl
+exports/
+demo-data/
+imported-data/
+.env
