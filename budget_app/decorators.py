@@ -1,15 +1,47 @@
 from __future__ import annotations
 
+from argparse import Namespace
 from collections.abc import Callable
 from functools import wraps
 import csv
+import logging
 import sys
-from typing import ParamSpec
+from time import perf_counter
+from typing import ParamSpec, TypeVar
 
 from budget_app.models import BudgetError
 
 
 P = ParamSpec("P")
+R = TypeVar("R")
+logger = logging.getLogger("budget_app")
+
+
+def log_command(function: Callable[[Namespace], int]) -> Callable[[Namespace], int]:
+    """Record the command and exit code without logging transaction data."""
+
+    @wraps(function)
+    def wrapper(args: Namespace) -> int:
+        logger.info("command=%s start", args.command)
+        code = function(args)
+        logger.info("command=%s exit=%d", args.command, code)
+        return code
+
+    return wrapper
+
+
+def timed(function: Callable[P, R]) -> Callable[P, R]:
+    """Measure elapsed wall time, including exceptional exits."""
+
+    @wraps(function)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        start = perf_counter()
+        try:
+            return function(*args, **kwargs)
+        finally:
+            logger.info("%s elapsed_ms=%.2f", function.__name__, (perf_counter() - start) * 1000)
+
+    return wrapper
 
 
 def cli_guard(function: Callable[P, int]) -> Callable[P, int]:

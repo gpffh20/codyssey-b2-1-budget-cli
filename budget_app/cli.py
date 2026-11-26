@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import logging
 from pathlib import Path
 from typing import NoReturn
 
-from budget_app.decorators import cli_guard
+from budget_app.decorators import cli_guard, log_command, timed
 from budget_app.models import Transaction
 from budget_app.services import BudgetService
 
@@ -17,6 +18,7 @@ class ArgumentParser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     parser = ArgumentParser(prog="python -m budget_app", description="JSONL 기반 용돈기입장")
     parser.add_argument("--data-dir", default="data", help="저장 폴더 (기본: ./data)")
+    parser.add_argument("--verbose", action="store_true", help="실행 로그와 소요 시간을 표준 오류에 표시")
     commands = parser.add_subparsers(dest="command", required=True)
 
     commands.add_parser("add", help="대화형으로 거래 추가")
@@ -81,6 +83,8 @@ def print_transaction(item: Transaction) -> None:
     print(f"{item.id} | {item.date} | {item.type:7} | {item.category:12} | {item.amount:>10,}원 | {memo}{tags}")
 
 
+@log_command
+@timed
 @cli_guard
 def run(args: argparse.Namespace) -> int:
     service = BudgetService(Path(args.data_dir))
@@ -174,4 +178,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    return run(build_parser().parse_args())
+    args = build_parser().parse_args()
+    if args.verbose:
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+    return run(args)

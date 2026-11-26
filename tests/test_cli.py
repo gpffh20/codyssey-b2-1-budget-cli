@@ -26,12 +26,15 @@ class BudgetCliTest(unittest.TestCase):
         self.root = Path(temporary.name)
         self.data = self.root / "data"
 
-    def cli(self, *args, stdin="", error=False):
-        result = subprocess.run(
+    def invoke(self, *args, stdin=""):
+        return subprocess.run(
             [sys.executable, "-m", "budget_app", *map(str, args)],
             input=stdin, text=True, capture_output=True, cwd=self.root,
             env={**os.environ, "PYTHONPATH": str(ROOT)}, timeout=15,
         )
+
+    def cli(self, *args, stdin="", error=False):
+        result = self.invoke(*args, stdin=stdin)
         if error:
             self.assertNotEqual(result.returncode, 0, args)
             self.assertIn("[오류]", result.stderr)
@@ -60,6 +63,22 @@ class BudgetCliTest(unittest.TestCase):
             self.assertIn(f"| `{field}` |", readme)
         self.assertIn("UTF-8", readme)
         self.assertIn("python3 -m budget_app", readme)
+
+    def test_command_logging_and_timing(self):
+        self.add(memo="private memo")
+        normal = self.invoke("list")
+        verbose = self.invoke("--verbose", "list")
+        self.assertEqual(normal.stderr, "")
+        self.assertEqual(normal.stdout, verbose.stdout)
+        self.assertIn("private memo", verbose.stdout)
+        self.assertNotIn("private memo", verbose.stderr)
+        self.assertEqual(verbose.returncode, 0)
+        self.assertIn("command=list start", verbose.stderr)
+        self.assertRegex(verbose.stderr, r"run elapsed_ms=\d+\.\d{2}")
+        self.assertIn("command=list exit=0", verbose.stderr)
+        failed = self.cli("--verbose", "list", "--limit", "0", error=True)
+        self.assertIn("command=list exit=2", failed)
+        self.assertIn("elapsed_ms=", failed)
 
     def test_help_for_every_command_and_subcommand(self):
         commands = ["", "add", "list", "search", "summary", "budget", "budget set",
