@@ -46,7 +46,8 @@ class JsonlStore:
     def __init__(self, data_dir: Path, filename: str) -> None:
         data_dir.mkdir(parents=True, exist_ok=True)
         self.path = data_dir / filename
-        self.path.touch(exist_ok=True)
+        if not self.path.exists():
+            self.path.touch(exist_ok=True)
 
     def append(self, data: dict[str, Any]) -> None:
         with self.path.open("a", encoding="utf-8") as stream:
@@ -95,18 +96,12 @@ class TransactionRepository(JsonlStore):
         return found
 
     def delete(self, transaction_id: str) -> bool:
-        found = False
-
-        def records() -> Iterator[dict[str, Any]]:
-            nonlocal found
-            for transaction in self.iter_all():
-                if transaction.id == transaction_id:
-                    found = True
-                    continue
-                yield transaction.to_dict()
-
-        self.rewrite(records())
-        return found
+        if self.get(transaction_id) is None:
+            return False
+        self.rewrite(
+            item.to_dict() for item in self.iter_all() if item.id != transaction_id
+        )
+        return True
 
 
 class CategoryStore(JsonlStore):

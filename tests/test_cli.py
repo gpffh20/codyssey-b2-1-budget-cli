@@ -199,6 +199,29 @@ class BudgetCliTest(unittest.TestCase):
         self.assertIn("2024-03", self.cli("budget", "show"))
         self.cli("budget", "set", "--month", "2024-1", "--amount", "42", error=True)
 
+    def test_missing_ids_leave_transaction_file_untouched(self):
+        self.add()
+        path = self.data / "transactions.jsonl"
+        before = path.stat()
+        for command in ("update", "delete"):
+            self.cli(command, "--id", "TX-999999", error=True)
+            after = path.stat()
+            self.assertEqual((before.st_ino, before.st_mtime_ns), (after.st_ino, after.st_mtime_ns))
+
+    def test_csv_skips_report_physical_lines_and_reasons(self):
+        source = self.root / "mixed.csv"
+        source.write_text('date,type,category,amount,memo\n'
+                          '2024-01-01,expense,food,20,"두 줄\n메모"\n'
+                          '\n2024-01-02,expense,food,0,\n'
+                          '2024-01-03,expense,food,10,,extra\n'
+                          '2024-01-04,expense,food,30,\n', encoding="utf-8")
+        result = self.invoke("import", "--from", source)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("imported=2, skipped=2", result.stdout)
+        self.assertIn("CSV 5행: 금액은 0보다 커야 합니다.", result.stderr)
+        self.assertIn("CSV 6행: 헤더보다 열이 많습니다.", result.stderr)
+        self.assertEqual([row["amount"] for row in self.records()], [20, 30])
+
     def test_csv_schema_optional_fields_and_round_trip(self):
         source = self.root / "source.csv"
         source.write_text('date,type,category,amount,memo,tags\n'

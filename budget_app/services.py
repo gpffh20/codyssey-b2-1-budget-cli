@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import calendar
 import csv
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from heapq import nlargest
 from datetime import date
 from pathlib import Path
@@ -209,7 +209,9 @@ class BudgetService:
         if not self.categories.remove_category(name):
             raise BudgetError(f"카테고리를 찾을 수 없습니다: {name}")
 
-    def import_csv(self, path: Path) -> tuple[int, int]:
+    def import_csv(
+        self, path: Path, *, on_skip: Callable[[int, str], None] | None = None
+    ) -> tuple[int, int]:
         imported = 0
         skipped = 0
         with path.open(newline="", encoding="utf-8-sig") as stream:
@@ -224,15 +226,16 @@ class BudgetService:
                     highest = max(highest, int(item.id.removeprefix("TX-")))
                     yield item.to_dict()
                 for row in reader:
-                    if None in row:
-                        skipped += 1
-                        continue
                     try:
+                        if None in row:
+                            raise BudgetError("헤더보다 열이 많습니다.")
                         item = self._transaction(
                             f"TX-{highest + 1:06d}", row["date"], row["type"], row["category"],
                             row["amount"], row.get("memo", ""), row.get("tags", ""),
                         )
-                    except BudgetError:
+                    except BudgetError as error:
+                        if on_skip is not None:
+                            on_skip(reader.line_num, str(error))
                         skipped += 1
                         continue
                     yield item.to_dict()

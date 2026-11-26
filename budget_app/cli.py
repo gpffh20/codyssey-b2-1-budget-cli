@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from pathlib import Path
 from typing import NoReturn
 
@@ -167,7 +168,10 @@ def run(args: argparse.Namespace) -> int:
         service.delete_transaction(args.id)
         print(f"[삭제 완료] id={args.id}")
     elif args.command == "import":
-        imported, skipped = service.import_csv(args.source)
+        def report_skip(line: int, reason: str) -> None:
+            print(f"[건너뜀] CSV {line}행: {reason}", file=sys.stderr)
+
+        imported, skipped = service.import_csv(args.source, on_skip=report_skip)
         print(f"[완료] imported={imported}, skipped={skipped}")
     elif args.command == "export":
         count = service.export_csv(
